@@ -2150,8 +2150,39 @@ function SovietGCI.EventHandler:onEvent(event)
     end
 
     if event.id == world.event.S_EVENT_DEAD then
-        -- (your existing S_EVENT_DEAD code stays unchanged)
-        -- ...
+        local deadUnit = event.initiator
+        if not deadUnit then return end
+
+        local deadUnitName = deadUnit.getName and deadUnit:getName() or nil
+        if not deadUnitName or deadUnitName == "" then return end
+
+        -- Target kill confirmation / assignment cleanup.
+        for unitName, player in pairs(SovietGCI.Players) do
+            if player and player.targetUnit and player.targetUnit == deadUnitName then
+                SovietGCI.Transmit(unitName, "TARGET_DESTROYED", {}, true)
+
+                player.targetUnit = nil
+                SovietGCI.ClearGhostTrack(unitName)
+                SovietGCI.CommittedAttackers[unitName] = nil
+
+                -- Return to base after confirmed kill.
+                player.phase = SovietGCI.States.RTB
+            end
+        end
+
+        -- Player-death cleanup (idempotent).
+        local trackedPlayer = SovietGCI.Players[deadUnitName]
+        if trackedPlayer then
+            local group = deadUnit.getGroup and deadUnit:getGroup() or nil
+            if group and group.getID then
+                SovietGCI.TearDownCommsMenu(group:getID())
+            end
+
+            SovietGCI.ClearGhostTrack(deadUnitName)
+            SovietGCI.CommittedAttackers[deadUnitName] = nil
+            SovietGCI.TransmissionHistory[deadUnitName] = nil
+            SovietGCI.Players[deadUnitName] = nil
+        end
     end
 end
 
