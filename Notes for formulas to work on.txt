@@ -1,0 +1,53 @@
+1. FUEL CONSTANTS & LINEAR CONSUMPTION
+To preserve game performance, fuel consumption is calculated using linear constants based on MiG-29 data, not dynamic physics.
+Max Internal Fuel: 3375 kg
+Bingo Fuel (Absolute RTB threshold): 1012 kg (30%)
+MIL Power Speed (Commanded): 900 km/h (15 km/min)
+MIL Power Burn Rate: 68 kg / min
+AB Power Speed (Commanded): 1500 km/h (25 km/min)
+AB Power Burn Rate: 498 kg / min
+2. THE TWO-TIER INTERCEPT FEASIBILITY CHECK
+GCI prefers fuel efficiency. It will calculate if an intercept is possible in MIL power first. It only upgrades to Afterburner if MIL is too slow.
+Calculate Target Time-to-Objective (TTO): Target Distance to Asset / Target Speed
+TIER 1 (MIL CHECK):
+Calculate Intercept Time (MIL) = Distance to Target / Closure Rate(MIL)
+Calculate Fuel Burn = Intercept Time (MIL) * 68
+Condition: IF Intercept Time (MIL) < TTO AND (Current Fuel - Fuel Burn) > Bingo, ORDER MILITARY POWER.
+TIER 2 (AB CHECK):
+If Tier 1 fails (too slow), calculate Intercept Time (AB) = Distance to Target / Closure Rate(AB)
+Calculate Fuel Burn = Intercept Time (AB) * 498
+Condition: IF Intercept Time (AB) < TTO AND (Current Fuel - Fuel Burn) > Bingo, ORDER AFTERBURNER.
+ABORT: If Tier 2 fails (runs out of fuel before intercept), mark target as UNREACHABLE.
+3. WEAPONS STATE (WINCHESTER RULE)
+Rule: Before evaluating any intercept, GCI must check interceptor ordnance.
+Condition: IF Air-to-Air short range Missiles < 2 AND médium range r27 =< 1 AND Gun Ammo < 20%:
+Action: Override all logic. Force Phase = RTB. GCI Transmits: "Winchester recognized. Return to base."
+4. TARGET INTENT & PERSISTENCE (THE BOMBER COMMIT RULE)
+A target aiming at a base might turn momentarily to line up a bombing run, dodge a SAM, or orbit. We cannot let its priority drop just because its nose turned away.
+Closest Point of Approach (CPA): Draw a line extending from the target's nose. Does this line pass within 10 km of a friendly asset?
+The Persistence Rule: IF a target maintains a CPA of < 10km to an asset for > 30 seconds, AND is within 50 km of the asset, flag it as COMMITTED_ATTACKER.
+Effect: A COMMITTED_ATTACKER bypasses future CPA heading checks. It permanently retains its high priority score until destroyed or it moves further than 60km away from the asset.
+5. DYNAMIC PRIORITY SCORING (TIME TO IMPACT)
+Proximity alone isn't enough. A target is scored based on how fast it will hit what it's aiming at.
+Step 1 (Base Score): Assign base threat value (e.g., Low-Level Penetrator = 1000, Fighter = 500).
+Step 2 (Identify Target): Is it heading toward a Friendly Asset, or heading directly at the Interceptor?
+Step 3 (Calculate TTI):
+TTI_Asset = Distance to Asset / Target Speed
+TTI_Pilot = Distance to Pilot / Target Closure Rate
+Step 4 (Final Score): Score = Base Score / min(TTI_Asset, TTI_Pilot)
+Effect: A fighter that turns hot and accelerates at the pilot will cause TTI_Pilot to shrink rapidly, spiking its score and forcing the GCI to redirect the pilot to defend themselves.
+6. LOST CONTACT DEGRADATION ("GHOST TRACK" RULE)
+If radar loses a target and the pilot goes "Autonomous", the GCI cannot hyper-fixate on a ghost if a real threat appears.
+Rule: When a target is lost from GCI radar, its Priority Score decays by 10% every 10 seconds.
+Effect: After 60 seconds of searching empty sky (Score reduced by ~50%), a visible Fighter at 40km will mathematically overtake the Ghost track in priority. The GCI will abort the autonomous search and vector the pilot to the guaranteed kill.
+7. DEFENSIVE SURVIVAL RACE (FLEE OR FIGHT)
+If a hostile fighter turns hot on the interceptor, GCI calculates if the pilot can reach SAM cover before entering enemy missile range.
+Time to Safety: Distance to closest friendly SAM / Interceptor Speed
+Time to Firing Range: (Distance to Enemy - 35km (estimated hostile WEZ)) / Closure Rate
+Logic Gate:
+IF Time to Safety < Time to Firing Range -> GCI Orders: "Break off! Vector [SAM site], run for cover!"
+IF Time to Safety >= Time to Firing Range -> GCI Orders: "No escape. Turn hot, weapons free!"
+8. VECTOR "FUNNEL" TOLERANCE (ANTI-SPAM)
+GCI allows wider course deviations as the interceptor gets closer, reducing radio chatter.
+Formula: Max Allowed Heading Error = 5 degrees + (20 degrees / Target Distance)
+Example: At 100km, GCI corrects the pilot if they are > 5.2° off course. At 10km, GCI allows up to 25° off course before speaking, relying on the pilot's onboard radar/IRST.
